@@ -39,6 +39,57 @@ services:
     volumes:
       - wordpress_data:/var/www/html
 
+  nocobase-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nocobase
+      POSTGRES_USER: nocobase
+      POSTGRES_PASSWORD: ${NOCOBASE_DB_PASSWORD}
+    volumes:
+      - nocobase_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nocobase"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  nocobase:
+    image: nocobase/nocobase:latest
+    restart: unless-stopped
+    depends_on:
+      nocobase-db:
+        condition: service_healthy
+    ports:
+      - "13001:80"
+    environment:
+      APP_KEY: ${NOCOBASE_APP_KEY}
+      DB_DIALECT: postgres
+      DB_HOST: nocobase-db
+      DB_PORT: 5432
+      DB_DATABASE: nocobase
+      DB_USER: nocobase
+      DB_PASSWORD: ${NOCOBASE_DB_PASSWORD}
+      TZ: ${TIMEZONE}
+    volumes:
+      - nocobase_storage:/app/nocobase/storage
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5679:5678"
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      WEBHOOK_URL: http://localhost:5679/
+      GENERIC_TIMEZONE: ${TIMEZONE}
+      TZ: ${TIMEZONE}
+    volumes:
+      - n8n_data:/home/node/.n8n
+
 volumes:
   wordpress_db:
   wordpress_data:
+  nocobase_db:
+  nocobase_storage:
+  n8n_data:
