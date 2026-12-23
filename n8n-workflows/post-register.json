@@ -1,0 +1,459 @@
+{
+  "name": "POST Register",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst eventId = String(body.eventId || '').trim();\nconst name = String(body.name || '').trim();\nconst email = String(body.email || '').trim().toLowerCase();\n\nconst valid =\n  /^\\d+$/.test(eventId) &&\n  name.length > 0 && name.length <= 100 &&\n  email.length <= 255 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\n\nreturn [{ json: { valid, eventId, name, email } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "69fe0413-a06e-4ac8-8c92-73c1a5570158",
+      "name": "Check input"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "register",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8081"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ae413dfb-bb62-4a6c-93b6-dd1b92e4ace7",
+      "name": "Post Register",
+      "webhookId": "6ec105d2-260e-4686-a996-b073b5a64939"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f702afc5-1312-477d-82a4-068e96fd3f43",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "0b37934b-10eb-4502-afc9-3bd2af2da9c2",
+      "name": "Is Valid?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Please enter a valid name and email.\" }",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        576,
+        96
+      ],
+      "id": "de77e544-650b-4c9c-804c-798c4e79bc83",
+      "name": "Invalid input"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/events:get",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filterByTk",
+              "value": "={{ $json.eventId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        576,
+        -96
+      ],
+      "id": "3e772470-8802-4ec1-8ce6-809d6dde0d90",
+      "name": "Get event",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8729dc68-0646-4bce-a85e-33431ad84f96",
+              "leftValue": "={{ !!$json.data && $json.data.status === 'published' && new Date($json.data.start) > new Date() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        800,
+        -96
+      ],
+      "id": "0ead4136-78a8-4734-96c0-1879e293f033",
+      "name": "Is Open?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"This event is not open for registration.\" }",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "63468204-243c-4fac-ab0e-de6576fccaef",
+      "name": "Not Open"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"event_id\":\"{{ $json.data.id }}\",\"status\":{\"$in\":[\"confirmed\",\"checked_in\"]}}"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1024,
+        -192
+      ],
+      "id": "7fecf80c-a675-49db-bc60-c707426b49d1",
+      "name": "Get registrations",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "action": "generate",
+        "dataPropertyName": "random",
+        "encodingType": "hex",
+        "stringLength": 12
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        -192
+      ],
+      "id": "75ee11d7-3383-484d-a7d5-9932f8e12aab",
+      "name": "Generate code"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $('Get event').first().json.data;\nconst input = $('Check input').first().json;\nconst taken = $('Get registrations').first().json.data.length;\nconst random = $('Generate code').first().json.random;\n\nreturn [{ json: {\n  event_id: input.eventId,\n  name: input.name,\n  email: input.email,\n  ticket_code: 'ED-' + random.toUpperCase(),\n  status: taken < Number(event.capacity) ? 'confirmed' : 'waitlisted',\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        -192
+      ],
+      "id": "c8906d99-e189-4d63-91e0-58f1c3bf17ec",
+      "name": "Decide status"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nocobase/api/registrations:create",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1632,
+        -176
+      ],
+      "id": "0e04b61a-d45b-42d0-b1c4-b5c018cfa89c",
+      "name": "Save registration",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: $('Decide status').first().json.status, ticketCode: $('Decide status').first().json.ticket_code }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1856,
+        -176
+      ],
+      "id": "a8163734-6700-4fae-a95f-83af8ff2cae5",
+      "name": "Success"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $('Get event').first().json.data;\nconst reg = $('Decide status').first().json;\n\nconst esc = s => String(s ?? '').replace(/[&<>\"']/g, c =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst confirmed = reg.status === 'confirmed';\nconst date = DateTime.fromISO(event.start)\n  .setZone($now.zoneName)\n  .toFormat('cccc, d LLLL yyyy, HH:mm');\nconst link = 'http://localhost:8081/ticket/?code=' + reg.ticket_code;\n\nconst html = `\n  <h2>${confirmed ? 'You are registered!' : 'You are on the waitlist'}</h2>\n  <p>Hi ${esc(reg.name)},</p>\n  <p>${confirmed\n    ? 'Your seat is confirmed.'\n    : 'This event is full right now. We will email you if a seat becomes free.'}</p>\n  <p><strong>${esc(event.title)}</strong><br>${date}<br>${esc(event.location)}</p>\n  <p>Ticket code: <strong>${reg.ticket_code}</strong></p>\n  <p><a href=\"${link}\">View or cancel your ticket</a></p>`;\n\nreturn [{ json: {\n  to: reg.email,\n  subject: (confirmed ? 'Your ticket: ' : 'Waitlist: ') + event.title,\n  html,\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        -176
+      ],
+      "id": "03cfe63f-6026-4a14-aa17-7471869a8950",
+      "name": "Build email"
+    },
+    {
+      "parameters": {
+        "fromEmail": "EventDesk <noreply@eventdesk.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2224,
+        -176
+      ],
+      "id": "f58f554c-bb1f-4218-a22d-9e122b828de0",
+      "name": "Send confirmation",
+      "webhookId": "d787cab6-bae5-4ab4-ae35-0b574c98a241",
+      "credentials": {
+        "smtp": {
+          "id": "DZAUqAr3gqipzjXg",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Post Register": {
+      "main": [
+        [
+          {
+            "node": "Check input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check input": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Get event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get event": {
+      "main": [
+        [
+          {
+            "node": "Is Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Open?": {
+      "main": [
+        [
+          {
+            "node": "Get registrations",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Open",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registrations": {
+      "main": [
+        [
+          {
+            "node": "Generate code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate code": {
+      "main": [
+        [
+          {
+            "node": "Decide status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide status": {
+      "main": [
+        [
+          {
+            "node": "Save registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save registration": {
+      "main": [
+        [
+          {
+            "node": "Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success": {
+      "main": [
+        [
+          {
+            "node": "Build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build email": {
+      "main": [
+        [
+          {
+            "node": "Send confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}

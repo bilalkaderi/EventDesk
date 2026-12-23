@@ -1,0 +1,52 @@
+<div id="ed-events" class="ed-grid">Loading events…</div>
+
+<style>
+  .ed-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .ed-card { border: 1px solid #ddd; border-radius: 12px; padding: 1.25rem; }
+  .ed-card h3 { margin: 0 0 .5rem; }
+  .ed-card p { margin: 0 0 .75rem; }
+  .ed-meta { color: #555; font-size: .9rem; }
+  .ed-seats { font-weight: 600; color: #18794e; }
+  .ed-full { color: #b45309; }
+  .ed-btn { display: inline-block; padding: .5rem 1rem; border-radius: 8px; background: #1d4ed8; color: #fff; text-decoration: none; }
+</style>
+
+<script>
+(async function () {
+  const API = 'http://localhost:5679/webhook';
+  const box = document.getElementById('ed-events');
+
+  function add(parent, tag, text, className) {
+    const el = document.createElement(tag);
+    el.textContent = text || '';
+    el.className = className || '';
+    parent.appendChild(el);
+    return el;
+  }
+
+  try {
+    const res = await fetch(API + '/events');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const events = (await res.json()).events;
+
+    box.textContent = events.length ? '' : 'No upcoming events.';
+
+    events.forEach(function (e) {
+      const full = e.freeSeats === 0;
+      const date = new Date(e.start).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
+      const card = add(box, 'div', '', 'ed-card');
+
+      add(card, 'h3', e.title);
+      add(card, 'p', date + ' · ' + e.location, 'ed-meta');
+      add(card, 'p', e.description);
+      add(card, 'p', full ? 'Full: waitlist open' : e.freeSeats + ' of ' + e.capacity + ' seats free',
+        full ? 'ed-seats ed-full' : 'ed-seats');
+      add(card, 'a', full ? 'Join waitlist' : 'Register', 'ed-btn').href = '/event/?id=' + e.id;
+    });
+  } catch (err) {
+    console.error(err);
+    box.textContent = 'Events could not be loaded. Please try again later.';
+  }
+})();
+</script>
+

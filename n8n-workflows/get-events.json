@@ -1,0 +1,175 @@
+{
+  "name": "GET Events",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "events",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8081"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8a3bdd58-3b10-4326-88f5-d5e8437457ea",
+      "name": "Webhook",
+      "webhookId": "37902c06-f4c1-4548-ac02-141663b1f823"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        0
+      ],
+      "id": "87143a97-df96-4407-86b7-4ea32f2eea59",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $('Get events').first().json.data;\nconst registrations = $('Get registrations').first().json.data;\nconst now = new Date();\n\nconst result = events\n  .filter(e => new Date(e.start) > now)\n  .map(e => {\n    const taken = registrations.filter(\n      r => String(r.event_id) === String(e.id)\n    ).length;\n\n    return {\n      id: e.id,\n      title: e.title,\n      description: e.description,\n      location: e.location,\n      start: e.start,\n      end: e.end,\n      capacity: e.capacity,\n      freeSeats: Math.max(0, e.capacity - taken),\n    };\n  });\n\nreturn [{ json: { events: result } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "69d73c10-fa47-4873-af12-268b285dabc4",
+      "name": "Build response"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/events:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "{\"status\":\"published\"}"
+            },
+            {
+              "name": "sort",
+              "value": "start"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4d870dcd-3862-41f9-8080-b5842d8735c7",
+      "name": "Get events",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "{\"status\":{\"$in\":[\"confirmed\",\"checked_in\"]}}"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c832b699-b8ef-46b2-8ef8-e9e883e36752",
+      "name": "Get registrations",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get events": {
+      "main": [
+        [
+          {
+            "node": "Get registrations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registrations": {
+      "main": [
+        [
+          {
+            "node": "Build response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}
