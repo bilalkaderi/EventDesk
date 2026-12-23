@@ -32,7 +32,7 @@
       add(tile, 'span', start.toLocaleString('en-GB', { month: 'short' }));
       add(tile, 'strong', String(start.getDate()));
       const info = add(head, 'div');
-      add(info, 'h3', e.title, 'h4');
+      add(info, 'h3', e.title);
       add(info, 'p', [when, e.location].filter(Boolean).join(' · '), 'ed-meta');
 
       add(card, 'p', e.description, 'ed-card-text');
@@ -43,7 +43,7 @@
       const bar = add(card, 'div', '', 'ed-bar');
       add(bar, 'span').style.width = (full ? 100 : 100 - 100 * e.freeSeats / e.capacity) + '%';
 
-      add(card, 'a', full ? 'Join waitlist' : 'Register', full ? 'si-btn btn-outline' : 'si-btn').href = '/event/?id=' + e.id;
+      add(card, 'a', full ? 'Join waitlist' : 'Register', full ? 'ed-btn ed-btn-outline' : 'ed-btn').href = '/event/?id=' + e.id;
     });
   } catch (err) {
     console.error(err);
