@@ -1,0 +1,214 @@
+{
+  "name": "Scheduled Feedback",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "71d18c7d-6aa1-44e3-b7f5-fd4cf1ea3395",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/events:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "{\"status\":{\"$in\":[\"published\",\"closed\"]}}"
+            },
+            {
+              "name": "sort",
+              "value": "start"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        208,
+        0
+      ],
+      "id": "665514b6-3d8c-4439-9ed8-3ec9243f3d97",
+      "name": "Get events",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const from = $now.minus({ days: 1 }).startOf('day');\nconst to = from.endOf('day');\n\nreturn $input.first().json.data\n  .filter(e => {\n    const end = DateTime.fromISO(e.end || e.start);\n    return end >= from && end <= to;\n  })\n  .map(e => ({ json: e }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "811383bf-10d7-4aa4-acaf-7c84d7c1158a",
+      "name": "Yesterday"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"event_id\":\"{{ $json.id }}\"}"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        0
+      ],
+      "id": "dbc9fa4d-a030-4878-96b3-7c339bfc0350",
+      "name": "Get registrations",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $('Yesterday').all();\nconst organizer = 'organizer@eventdesk.local';\n\nconst esc = s => String(s ?? '').replace(/[&<>\"']/g, c =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst emails = [];\n\n$input.all().forEach((item, i) => {\n  const event = events[i].json;\n  const title = esc(event.title);\n  const date = DateTime.fromISO(event.start).setZone($now.zoneName).toFormat('cccc, d LLLL yyyy');\n  const regs = item.json.data.filter(r => String(r.event_id) === String(event.id));\n  const count = status => regs.filter(r => r.status === status).length;\n\n  // 1. Feedback email to everyone who checked in\n  for (const reg of regs.filter(r => r.status === 'checked_in')) {\n    emails.push({ json: {\n      to: reg.email,\n      subject: 'How was ' + event.title + '?',\n      html: `\n  <h2>Thank you for coming!</h2>\n  <p>Hi ${esc(reg.name)},</p>\n  <p>We hope you enjoyed <strong>${title}</strong>.</p>\n  <p>What did you like, and what could we do better? Just reply to this email. We read every answer.</p>`,\n    } });\n  }\n\n  // 2. Summary for the organizer\n  const attended = count('checked_in');\n  const noShows = count('confirmed');\n  const seats = attended + noShows;\n  const rate = seats ? Math.round(100 * attended / seats) + '%' : 'no registrations';\n\n  const rows = [\n    ['Seats taken', seats + ' of ' + event.capacity],\n    ['Checked in', attended],\n    ['No-shows', noShows],\n    ['Attendance rate', rate],\n    ['Cancelled', count('cancelled')],\n    ['Still on the waitlist', count('waitlisted')],\n  ].map(([label, value]) =>\n    `<tr><td style=\"padding:4px 24px 4px 0\">${label}</td><td><strong>${value}</strong></td></tr>`).join('');\n\n  emails.push({ json: {\n    to: organizer,\n    subject: 'Summary: ' + event.title,\n    html: `<h2>${title}</h2><p>${date}</p><table>${rows}</table>`,\n  } });\n});\n\nreturn emails;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "eeebb5d0-178a-4133-ac82-c99f759892b8",
+      "name": "Build emails"
+    },
+    {
+      "parameters": {
+        "fromEmail": "EventDesk <noreply@eventdesk.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "replyTo": " organizer@eventdesk.local"
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1088,
+        0
+      ],
+      "id": "759ffc33-8372-43ec-9a1f-5cc73650a09b",
+      "name": "Send email",
+      "webhookId": "7995c64f-2637-4cfc-b7c6-1443286c6334",
+      "credentials": {
+        "smtp": {
+          "id": "DZAUqAr3gqipzjXg",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get events": {
+      "main": [
+        [
+          {
+            "node": "Yesterday",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yesterday": {
+      "main": [
+        [
+          {
+            "node": "Get registrations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registrations": {
+      "main": [
+        [
+          {
+            "node": "Build emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build emails": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}
