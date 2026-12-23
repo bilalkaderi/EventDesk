@@ -9,6 +9,8 @@
     <div id="ed-qr" class="ed-qr" hidden></div>
     <p>Ticket code: <strong id="ed-code"></strong></p>
     <p id="ed-hint"></p>
+    <button id="ed-cancel" type="button" class="ed-cancel" hidden>Cancel my ticket</button>
+    <p id="ed-error" class="ed-error" role="alert"></p>
   </div>
 
   <p><a href="/events/">← All events</a></p>
@@ -25,6 +27,9 @@
   .ed-status-waitlisted { background: #fef3c7; color: #92400e; }
   .ed-status-cancelled { background: #fee2e2; color: #991b1b; }
   .ed-status-checked_in { background: #dbeafe; color: #1e40af; }
+  .ed-cancel { padding: .5rem 1rem; border: 1px solid #b91c1c; border-radius: 8px; background: #fff; color: #b91c1c; font: inherit; cursor: pointer; }
+  .ed-cancel:disabled { opacity: .6; cursor: wait; }
+  .ed-error { margin: .5rem 0 0; color: #b91c1c; }
   .ed-qr { background: #fff; }
   .ed-qr img { width: 220px; height: 220px; image-rendering: pixelated; }
 </style>
@@ -97,5 +102,34 @@
       $('hint').textContent = 'The QR code could not be shown. Please show your ticket code at the entrance.';
     }
   }
+
+  // 4. Cancel button (only while the ticket is active and the event has not started)
+  const active = ['confirmed', 'waitlisted'].includes(ticket.status);
+  const started = event.start ? new Date(event.start) <= new Date() : false;
+  $('cancel').hidden = started || !active;
+
+  $('cancel').addEventListener('click', async function () {
+    if (!confirm('Cancel your ticket for ' + event.title + '? This cannot be undone.')) return;
+    $('error').textContent = '';
+    $('cancel').disabled = true;
+
+    try {
+      const res = await fetch(API + '/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: ticket.ticketCode })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        location.reload();
+        return;
+      }
+      $('error').textContent = data.error || 'The ticket could not be cancelled. Please try again later.';
+    } catch (err) {
+      console.error(err);
+      $('error').textContent = 'The ticket could not be cancelled. Please try again later.';
+    }
+    $('cancel').disabled = false;
+  });
 })();
 </script>

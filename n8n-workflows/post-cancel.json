@@ -1,0 +1,493 @@
+{
+  "name": "POST Cancel",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cancel",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8081"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8343bd9c-797e-4cf7-a57c-95c6805f81a3",
+      "name": "Webhook",
+      "webhookId": "4b46f985-e44d-4155-bd9d-f7caac85f599"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"ticket_code\":\"{{ $json.code }}\"}"
+            },
+            {
+              "name": "appends",
+              "value": "event"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b241f642-c7f5-432e-95ac-13a152049e3a",
+      "name": "Get registration",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const code = $('Check code').first().json.code;\nconst reg = $input.first().json.data.find(r => r.ticket_code === code);\nconst fail = (statusCode, error) => [{ json: { ok: false, statusCode, body: { error } } }];\n\nif (!reg) return fail(404, 'Ticket not found.');\nif (reg.status === 'cancelled') return fail(409, 'This ticket is already cancelled.');\nif (reg.status === 'checked_in') return fail(409, 'This ticket has already been used.');\nif (reg.event && new Date(reg.event.start) <= new Date()) {\n  return fail(409, 'This event has already started.');\n}\n\nreturn [{ json: {\n  ok: true,\n  id: reg.id,\n  event: reg.event,\n  seatFreed: reg.status === 'confirmed' && !!reg.event,\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "7643225a-b6b5-40bf-8521-486ba72725b7",
+      "name": "Check ticket"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "01606aae-fe50-442c-a46e-484a51d321d3",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ],
+      "id": "f533b63d-486d-447e-ade3-406829cee620",
+      "name": "Can cancel?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "be0cbb5a-0ea4-45d9-899b-f8a0bc7d8a47",
+      "name": "Cannot cancel"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nocobase/api/registrations:update",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filterByTk",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"status\" : \"cancelled\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "b205d9ca-3b7f-4927-98da-2fa3b2086d3a",
+      "name": "Cancel registration",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"ok\" : true }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "641e5384-841b-48ad-a479-7af591ac14d4",
+      "name": "Success"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3b391746-330c-4291-ad4a-29b6a0849549",
+              "leftValue": "={{ $('Check ticket').first().json.seatFreed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "98d7d1e6-a8d6-4f7e-b3b6-a8a4cbd5bb64",
+      "name": "Seat freed?"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"event_id\":\"{{ $('Check ticket').first().json.event.id }}\",\"status\":\"waitlisted\"}"
+            },
+            {
+              "name": "sort",
+              "value": "createdAt"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1792,
+        -192
+      ],
+      "id": "d29790e4-c303-4df0-b3dc-86ee7d40a1cd",
+      "name": "Get waitlist",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $('Check ticket').first().json.event;\nconst next = $input.first().json.data.find(r =>\n  r.status === 'waitlisted' && String(r.event_id) === String(event.id));\n\nreturn next ? [{ json: next }] : [];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -192
+      ],
+      "id": "61c077a0-5d6e-4c4a-85e7-fe22c6d471e0",
+      "name": "Pick first"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nocobase/api/registrations:update",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filterByTk",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"status\" : \"confirmed\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2224,
+        -192
+      ],
+      "id": "4002cc70-a6b8-443b-8ce1-9fb9210c18a1",
+      "name": "Promote",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $('Check ticket').first().json.event;\nconst reg = $('Pick first').first().json;\n\nconst esc = s => String(s ?? '').replace(/[&<>\"']/g, c =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst date = DateTime.fromISO(event.start)\n  .setZone($now.zoneName)\n  .toFormat('cccc, d LLLL yyyy, HH:mm');\nconst link = 'http://localhost:8081/ticket/?code=' + reg.ticket_code;\n\nconst html = `\n  <h2>Good news: you have a seat!</h2>\n  <p>Hi ${esc(reg.name)},</p>\n  <p>A seat became free, and your registration is now confirmed.</p>\n  <p><strong>${esc(event.title)}</strong><br>${date}<br>${esc(event.location)}</p>\n  <p>Ticket code: <strong>${reg.ticket_code}</strong></p>\n  <p><a href=\"${link}\">View or cancel your ticket</a></p>`;\n\nreturn [{ json: {\n  to: reg.email,\n  subject: 'You have a seat: ' + event.title,\n  html,\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        -192
+      ],
+      "id": "2cb55cc6-8916-41c0-8812-e865b46a6767",
+      "name": "Build email"
+    },
+    {
+      "parameters": {
+        "fromEmail": "EventDesk <noreply@eventdesk.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2656,
+        -192
+      ],
+      "id": "04d53383-7bbb-4050-9dd9-12e05e39f28d",
+      "name": "Send confirmation",
+      "webhookId": "d787cab6-bae5-4ab4-ae35-0b574c98a241",
+      "credentials": {
+        "smtp": {
+          "id": "DZAUqAr3gqipzjXg",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const code = String($input.first().json.body?.code || '').trim().toUpperCase();\nconst valid = /^ED-[0-9A-F]{12}$/.test(code);\n\nreturn [{ json: { code: valid ? code : 'invalid' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "8a10c897-ef5e-49b2-8901-317fb16be360",
+      "name": "Check code"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registration": {
+      "main": [
+        [
+          {
+            "node": "Check ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ticket": {
+      "main": [
+        [
+          {
+            "node": "Can cancel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can cancel?": {
+      "main": [
+        [
+          {
+            "node": "Cancel registration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cannot cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel registration": {
+      "main": [
+        [
+          {
+            "node": "Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success": {
+      "main": [
+        [
+          {
+            "node": "Seat freed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seat freed?": {
+      "main": [
+        [
+          {
+            "node": "Get waitlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get waitlist": {
+      "main": [
+        [
+          {
+            "node": "Pick first",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick first": {
+      "main": [
+        [
+          {
+            "node": "Promote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Promote": {
+      "main": [
+        [
+          {
+            "node": "Build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build email": {
+      "main": [
+        [
+          {
+            "node": "Send confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check code": {
+      "main": [
+        [
+          {
+            "node": "Get registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}
