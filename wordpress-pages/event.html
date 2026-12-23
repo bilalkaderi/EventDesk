@@ -1,0 +1,131 @@
+<div id="ed-event" class="ed-event">
+  <p id="ed-message" role="status">Loading event…</p>
+
+  <div id="ed-details" hidden>
+    <h2 id="ed-title"></h2>
+    <p id="ed-meta" class="ed-meta"></p>
+    <p id="ed-description"></p>
+    <p id="ed-seats" class="ed-seats"></p>
+
+    <form id="ed-form" class="ed-form">
+      <label for="ed-name">Name</label>
+      <input id="ed-name" type="text" maxlength="100" autocomplete="name" required>
+
+      <label for="ed-email">Email</label>
+      <input id="ed-email" type="email" maxlength="255" autocomplete="email" required>
+
+      <button id="ed-submit" type="submit" class="ed-btn">Register</button>
+      <p id="ed-error" class="ed-error" role="alert"></p>
+    </form>
+
+    <div id="ed-result" class="ed-result" role="status" tabindex="-1" hidden>
+      <h3 id="ed-result-title"></h3>
+      <p id="ed-result-text"></p>
+      <p>Ticket code: <strong id="ed-result-code"></strong></p>
+      <a id="ed-result-link" class="ed-btn">View my ticket</a>
+    </div>
+  </div>
+
+  <p><a href="/events/">← All events</a></p>
+</div>
+
+<style>
+  .ed-event { max-width: 560px; }
+  .ed-event [hidden] { display: none; }
+  .ed-meta { color: #555; }
+  .ed-seats { font-weight: 600; color: #18794e; }
+  .ed-full { color: #b45309; }
+  .ed-form { display: grid; gap: .5rem; margin-top: 1.5rem; }
+  .ed-form input { padding: .6rem; border: 1px solid #999; border-radius: 8px; font: inherit; }
+  .ed-btn { display: inline-block; justify-self: start; margin-top: .5rem; padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+  .ed-btn:disabled { opacity: .6; cursor: wait; }
+  .ed-error { margin: 0; color: #b91c1c; }
+  .ed-result { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #ddd; border-radius: 12px; }
+  .ed-result h3 { margin-top: 0; }
+</style>
+
+<script>
+(async function () {
+  const API = 'http://localhost:5679/webhook';
+  const $ = function (id) { return document.getElementById('ed-' + id); };
+  const eventId = new URLSearchParams(location.search).get('id');
+  let event;
+
+  // 1. Load the event
+  try {
+    const res = await fetch(API + '/events');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const events = (await res.json()).events;
+    event = events.find(function (e) { return String(e.id) === eventId; });
+  } catch (err) {
+    console.error(err);
+    $('message').textContent = 'The event could not be loaded. Please try again later.';
+    return;
+  }
+
+  if (!event) {
+    $('message').textContent = 'This event was not found or is no longer open for registration.';
+    return;
+  }
+
+  // 2. Show it
+  const full = event.freeSeats === 0;
+  const buttonText = full ? 'Join waitlist' : 'Register';
+  const date = new Date(event.start).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
+
+  $('title').textContent = event.title;
+  $('meta').textContent = [date, event.location].filter(Boolean).join(' · ');
+  $('description').textContent = event.description || '';
+  $('seats').textContent = full
+    ? 'This event is full, but you can join the waitlist.'
+    : event.freeSeats + ' of ' + event.capacity + ' seats free';
+  $('seats').classList.toggle('ed-full', full);
+  $('submit').textContent = buttonText;
+  $('message').hidden = true;
+  $('details').hidden = false;
+
+  // 3. Send the registration
+  $('form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    $('error').textContent = '';
+    $('submit').disabled = true;
+    $('submit').textContent = 'Sending…';
+
+    try {
+      const res = await fetch(API + '/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: eventId,
+          name: $('name').value,
+          email: $('email').value
+        })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        $('error').textContent = data.error || 'Registration failed. Please try again later.';
+        return;
+      }
+
+      const confirmed = data.status === 'confirmed';
+      $('result-title').textContent = confirmed ? 'You are registered!' : 'You are on the waitlist';
+      $('result-text').textContent = confirmed
+        ? 'Your seat is confirmed. We have sent your ticket by email.'
+        : 'We will email you if a seat becomes free.';
+      $('result-code').textContent = data.ticketCode;
+      $('result-link').href = '/ticket/?code=' + encodeURIComponent(data.ticketCode);
+      $('form').hidden = true;
+      $('seats').hidden = true;
+      $('result').hidden = false;
+      $('result').focus();
+    } catch (err) {
+      console.error(err);
+      $('error').textContent = 'Registration failed. Please try again later.';
+    } finally {
+      $('submit').disabled = false;
+      $('submit').textContent = buttonText;
+    }
+  });
+})();
+</script>
