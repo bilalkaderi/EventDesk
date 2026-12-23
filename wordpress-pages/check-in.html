@@ -1,0 +1,150 @@
+<div class="ed ed-checkin">
+  <div class="ed-panel">
+    <form id="ed-form" class="ed-form">
+      <label for="ed-pin">Staff PIN</label>
+      <input id="ed-pin" type="password" inputmode="numeric" autocomplete="off" required>
+
+      <label for="ed-code">Ticket code</label>
+      <input id="ed-code" type="text" placeholder="ED-…" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+
+      <div class="ed-actions">
+        <button id="ed-submit" type="submit" class="ed-btn">Check in</button>
+        <button id="ed-scan" type="button" class="ed-btn ed-btn-outline">Scan QR code</button>
+      </div>
+    </form>
+
+    <video id="ed-video" class="ed-video" playsinline muted hidden></video>
+
+    <div id="ed-result" class="ed-notice" role="status" hidden>
+      <strong id="ed-result-title"></strong>
+      <span id="ed-result-text"></span>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx" crossorigin="anonymous"></script>
+<script>
+(function () {
+  const API = 'http://localhost:5679/webhook';
+  const $ = function (id) { return document.getElementById('ed-' + id); };
+  const video = $('video');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let stream = null;
+  let busy = false;
+
+  function show(type, title, text) {
+    $('result').className = 'ed-notice ed-notice-' + type;
+    $('result-title').textContent = title;
+    $('result-text').textContent = text || '';
+    $('result').hidden = false;
+  }
+
+  // 1. Check in a ticket
+  async function checkIn() {
+    if (busy) return;
+    busy = true;
+    $('submit').disabled = true;
+    $('result').hidden = true;
+
+    try {
+      const res = await fetch(API + '/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Staff-PIN': $('pin').value.trim() },
+        body: JSON.stringify({ code: $('code').value })
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        show('error', 'Wrong staff PIN');
+        $('pin').select();
+        return;
+      }
+
+      const data = await res.json();
+      if (!data.result) throw new Error('HTTP ' + res.status);
+      const details = [data.name, data.event].filter(Boolean).join(' · ');
+
+      if (data.result === 'ok') {
+        show('ok', 'Checked in', details);
+        $('code').value = '';
+        $('code').focus();
+      } else if (data.result === 'already_checked_in') {
+        show('warn', 'Already checked in', details);
+        $('code').select();
+      } else {
+        show('error', 'Not valid', [data.error, details].filter(Boolean).join(' '));
+        $('code').select();
+      }
+    } catch (err) {
+      console.error(err);
+      show('error', 'Check-in failed', 'Please try again.');
+    } finally {
+      busy = false;
+      $('submit').disabled = false;
+    }
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    stopCamera();
+    checkIn();
+  });
+
+  // 2. Scan a QR code with the camera
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
+    stream = null;
+    video.srcObject = null;
+    video.hidden = true;
+    $('scan').textContent = 'Scan QR code';
+  }
+
+  function scanFrame() {
+    if (!stream) return;
+    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const found = jsQR(image.data, image.width, image.height);
+      if (found) {
+        if (found.data) {
+          $('code').value = found.data;
+          stopCamera();
+          checkIn();
+          return;
+        }
+      }
+    }
+    requestAnimationFrame(scanFrame);
+  }
+
+  $('scan').addEventListener('click', async function () {
+    if (stream) {
+      stopCamera();
+      return;
+    }
+    if (!$('pin').reportValidity()) return;
+    $('result').hidden = true;
+    $('scan').disabled = true;
+
+    try {
+      if (typeof jsQR === 'undefined') throw new Error('QR library not loaded');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream;
+      video.hidden = false;
+      $('scan').textContent = 'Stop scanning';
+      await video.play();
+      requestAnimationFrame(scanFrame);
+    } catch (err) {
+      console.error(err);
+      stopCamera();
+      show('error', 'Camera not available', 'Please type in the ticket code instead.');
+    } finally {
+      $('scan').disabled = false;
+    }
+  });
+
+  window.addEventListener('pagehide', stopCamera);
+})();
+</script>

@@ -1,0 +1,274 @@
+{
+  "name": "POST Checkin",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "checkin",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8081"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a7f933d7-34ce-4c64-bd82-bc0e6829602d",
+      "name": "Webhook",
+      "webhookId": "1071f9f8-45cc-45ce-a681-70d25d99bd6c",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "HViY2APFIWMPGz6U",
+          "name": "EventDesk Staff PIN"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const code = $('Check code').first().json.code;\nconst reg = $input.first().json.data.find(r => r.ticket_code === code);\n\nconst answer = (statusCode, result, error) => [{ json: {\n  ok: result === 'ok',\n  id: reg?.id,\n  statusCode,\n  body: { result, error, name: reg?.name, event: reg?.event?.title },\n} }];\n\nif (!reg) return answer(404, 'invalid', 'Ticket not found.');\nif (reg.status === 'checked_in') return answer(409, 'already_checked_in');\nif (reg.status === 'waitlisted') return answer(409, 'invalid', 'This person is on the waitlist.');\nif (reg.status !== 'confirmed') return answer(409, 'invalid', 'This ticket was cancelled.');\n\nreturn answer(200, 'ok');"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        0
+      ],
+      "id": "9e8cef00-9a8b-4c87-8680-6557cead7745",
+      "name": "Check ticket"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f8b1e47f-be7b-4d69-a05b-2d9e8a3a8466",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        0
+      ],
+      "id": "2ae0833c-d573-40e1-a252-1ba0c56c5f76",
+      "name": "Can check in?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1104,
+        96
+      ],
+      "id": "d8576628-0638-4e5f-8dad-c52be3e12027",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nocobase/api/registrations:update",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filterByTk",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"status\" : \"checked_in\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1136,
+        -48
+      ],
+      "id": "abfc601b-7578-4190-98bb-b99545c0d2a9",
+      "name": "Mark checked in",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Check ticket').first().json.body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1360,
+        -48
+      ],
+      "id": "7abc8456-a8d2-403a-9b6a-3fb736f87702",
+      "name": "Success"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"ticket_code\":\"{{ $json.code }}\"}"
+            },
+            {
+              "name": "appends",
+              "value": "event"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        432,
+        0
+      ],
+      "id": "8cba45fe-82bc-4f54-91b5-b830b081bead",
+      "name": "Get registration",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const code = String($input.first().json.body?.code || '').trim().toUpperCase();\nconst valid = /^ED-[0-9A-F]{12}$/.test(code);\n\nreturn [{ json: { code: valid ? code : 'invalid' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "cb8b703b-278f-4b0d-bafb-bcde575e882c",
+      "name": "Check code"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ticket": {
+      "main": [
+        [
+          {
+            "node": "Can check in?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can check in?": {
+      "main": [
+        [
+          {
+            "node": "Mark checked in",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark checked in": {
+      "main": [
+        [
+          {
+            "node": "Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registration": {
+      "main": [
+        [
+          {
+            "node": "Check ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check code": {
+      "main": [
+        [
+          {
+            "node": "Get registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}
