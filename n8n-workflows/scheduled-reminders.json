@@ -1,0 +1,214 @@
+{
+  "name": "Scheduled Reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1a7856f6-7e90-48d6-8952-e131c120e42b",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/events:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "{\"status\":{\"$in\":[\"published\",\"closed\"]}}"
+            },
+            {
+              "name": "sort",
+              "value": "start"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        208,
+        0
+      ],
+      "id": "18bcffcd-09f3-460e-8d89-52d60e90d9f5",
+      "name": "Get events",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const from = $now.plus({ days: 1 }).startOf('day');\nconst to = from.endOf('day');\n\nreturn $input.first().json.data\n  .filter(e => {\n    const start = DateTime.fromISO(e.start);\n    return start >= from && start <= to;\n  })\n  .map(e => ({ json: e }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "cd16608b-75b1-4a7a-a36e-2a42f03fd956",
+      "name": "Tomorrow"
+    },
+    {
+      "parameters": {
+        "url": "http://nocobase/api/registrations:list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={\"event_id\":\"{{ $json.id }}\",\"status\":\"confirmed\"}"
+            },
+            {
+              "name": "paginate",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        0
+      ],
+      "id": "cf58cc18-e5a8-4d95-978b-945aec83c252",
+      "name": "Get attendees",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "EfneSM4vwzbLkh14",
+          "name": "EventDesk NocoBase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $('Tomorrow').all();\n\nconst esc = s => String(s ?? '').replace(/[&<>\"']/g, c =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\n\nconst ics = s => String(s ?? '').replace(/[\\\\;,]/g, '\\\\$&').replace(/\\r?\\n/g, '\\\\n');\nconst utc = d => d.toUTC().toFormat(\"yyyyMMdd'T'HHmmss'Z'\");\nconst fold = line => line.replace(/(.{60})(?=.)/gu, '$1\\r\\n ');\n\nconst emails = [];\n\n$input.all().forEach((item, i) => {\n  const event = events[i].json;\n  const start = DateTime.fromISO(event.start).setZone($now.zoneName);\n  const end = event.end ? DateTime.fromISO(event.end) : start.plus({ hours: 2 });\n\n  const people = item.json.data.filter(r =>\n    r.status === 'confirmed' && String(r.event_id) === String(event.id));\n\n  for (const reg of people) {\n    const link = 'http://localhost:8081/ticket/?code=' + reg.ticket_code;\n\n    const calendar = [\n      'BEGIN:VCALENDAR',\n      'VERSION:2.0',\n      'PRODID:-//EventDesk//EN',\n      'BEGIN:VEVENT',\n      'UID:' + reg.ticket_code + '@eventdesk.local',\n      'DTSTAMP:' + utc($now),\n      'DTSTART:' + utc(start),\n      'DTEND:' + utc(end),\n      'SUMMARY:' + ics(event.title),\n      'LOCATION:' + ics(event.location),\n      'DESCRIPTION:' + ics('Your ticket: ' + link),\n      'END:VEVENT',\n      'END:VCALENDAR',\n    ].map(fold).join('\\r\\n') + '\\r\\n';\n\n    emails.push({\n      json: {\n        to: reg.email,\n        subject: 'Reminder: ' + event.title + ' is tomorrow',\n        html: `\n  <h2>See you tomorrow!</h2>\n  <p>Hi ${esc(reg.name)},</p>\n  <p>This is a reminder for your event:</p>\n  <p><strong>${esc(event.title)}</strong><br>${start.toFormat('cccc, d LLLL yyyy, HH:mm')}<br>${esc(event.location)}</p>\n  <p>Ticket code: <strong>${reg.ticket_code}</strong></p>\n  <p><a href=\"${link}\">Show or cancel your ticket</a></p>\n  <p>Open the attached file to add the event to your calendar.</p>`,\n      },\n      binary: {\n        calendar: {\n          data: Buffer.from(calendar).toString('base64'),\n          mimeType: 'text/calendar',\n          fileName: 'event.ics',\n        },\n      },\n    });\n  }\n});\n\nreturn emails;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "2d81d332-6633-4478-9485-56a59629945d",
+      "name": "Build reminders"
+    },
+    {
+      "parameters": {
+        "fromEmail": "EventDesk <noreply@eventdesk.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "fileAttachments": "calendar"
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1088,
+        0
+      ],
+      "id": "72c1f2b7-8697-4982-8cbf-c0333a8e3e04",
+      "name": "Send reminder",
+      "webhookId": "d787cab6-bae5-4ab4-ae35-0b574c98a241",
+      "credentials": {
+        "smtp": {
+          "id": "DZAUqAr3gqipzjXg",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get events": {
+      "main": [
+        [
+          {
+            "node": "Tomorrow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomorrow": {
+      "main": [
+        [
+          {
+            "node": "Get attendees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get attendees": {
+      "main": [
+        [
+          {
+            "node": "Build reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reminders": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}
