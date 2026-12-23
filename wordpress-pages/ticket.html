@@ -1,0 +1,101 @@
+<div id="ed-ticket" class="ed-ticket">
+  <p id="ed-message" role="status">Loading ticket…</p>
+
+  <div id="ed-details" class="ed-card" hidden>
+    <p id="ed-status" class="ed-status"></p>
+    <h2 id="ed-title"></h2>
+    <p id="ed-meta" class="ed-meta"></p>
+    <p>Name: <strong id="ed-name"></strong></p>
+    <div id="ed-qr" class="ed-qr" hidden></div>
+    <p>Ticket code: <strong id="ed-code"></strong></p>
+    <p id="ed-hint"></p>
+  </div>
+
+  <p><a href="/events/">← All events</a></p>
+</div>
+
+<style>
+  .ed-ticket { max-width: 420px; }
+  .ed-ticket [hidden] { display: none; }
+  .ed-card { border: 1px solid #ddd; border-radius: 12px; padding: 1.5rem; text-align: center; }
+  .ed-card h2 { margin: .75rem 0; }
+  .ed-meta { color: #555; }
+  .ed-status { display: inline-block; margin: 0; padding: .25rem .75rem; border-radius: 999px; background: #eee; color: #333; font-weight: 600; font-size: .9rem; }
+  .ed-status-confirmed { background: #dcfce7; color: #166534; }
+  .ed-status-waitlisted { background: #fef3c7; color: #92400e; }
+  .ed-status-cancelled { background: #fee2e2; color: #991b1b; }
+  .ed-status-checked_in { background: #dbeafe; color: #1e40af; }
+  .ed-qr { background: #fff; }
+  .ed-qr img { width: 220px; height: 220px; image-rendering: pixelated; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script>
+(async function () {
+  const API = 'http://localhost:5679/webhook';
+  const $ = function (id) { return document.getElementById('ed-' + id); };
+  const code = (new URLSearchParams(location.search).get('code') || '').trim();
+
+  const STATUS = {
+    confirmed: ['Confirmed', 'Show this QR code at the entrance.'],
+    waitlisted: ['On the waitlist', 'We will email you if a seat becomes free.'],
+    cancelled: ['Cancelled', 'This ticket is no longer valid.'],
+    checked_in: ['Checked in', 'You are checked in. Enjoy the event!']
+  };
+
+  if (!code) {
+    $('message').textContent = 'No ticket code given. Please use the link from your email.';
+    return;
+  }
+
+  // 1. Load the ticket
+  let ticket;
+  try {
+    const res = await fetch(API + '/ticket?code=' + encodeURIComponent(code));
+    if (res.status === 404) {
+      $('message').textContent = 'Ticket not found. Please check the link from your email.';
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    ticket = await res.json();
+  } catch (err) {
+    console.error(err);
+    $('message').textContent = 'The ticket could not be loaded. Please try again later.';
+    return;
+  }
+
+  // 2. Show it
+  const status = STATUS[ticket.status] || [ticket.status, ''];
+  const event = ticket.event || { title: 'This event no longer exists' };
+  const date = event.start
+    ? new Date(event.start).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' })
+    : '';
+
+  $('status').textContent = status[0];
+  $('status').classList.add('ed-status-' + ticket.status);
+  $('title').textContent = event.title;
+  $('meta').textContent = [date, event.location].filter(Boolean).join(' · ');
+  $('name').textContent = ticket.name;
+  $('code').textContent = ticket.ticketCode;
+  $('hint').textContent = status[1];
+  $('message').hidden = true;
+  $('details').hidden = false;
+
+  // 3. Draw the QR code (only a confirmed ticket can be used at the entrance)
+  if (ticket.status === 'confirmed') {
+    try {
+      const qr = qrcode(0, 'M');
+      qr.addData(ticket.ticketCode);
+      qr.make();
+      const img = document.createElement('img');
+      img.src = qr.createDataURL(8, 32);
+      img.alt = 'QR code for ticket ' + ticket.ticketCode;
+      $('qr').appendChild(img);
+      $('qr').hidden = false;
+    } catch (err) {
+      console.error(err);
+      $('hint').textContent = 'The QR code could not be shown. Please show your ticket code at the entrance.';
+    }
+  }
+})();
+</script>
