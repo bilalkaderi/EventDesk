@@ -1,48 +1,45 @@
-<div id="ed-event" class="ed-event">
+<div id="ed-event" class="ed">
+  <p class="ed-back"><a href="/events/">← All events</a></p>
   <p id="ed-message" role="status">Loading event…</p>
 
-  <div id="ed-details" hidden>
-    <h2 id="ed-title"></h2>
-    <p id="ed-meta" class="ed-meta"></p>
-    <p id="ed-description"></p>
-    <p id="ed-seats" class="ed-seats"></p>
+  <div id="ed-details" class="ed-columns" hidden>
+    <div>
+      <div class="ed-event-head">
+        <div class="ed-date"><span id="ed-month"></span><strong id="ed-day"></strong></div>
+        <div>
+          <h2 id="ed-title"></h2>
+          <p id="ed-meta" class="ed-meta"></p>
+        </div>
+      </div>
+      <p id="ed-description" class="ed-event-text"></p>
+      <div id="ed-seats-box">
+        <p id="ed-seats" class="ed-seats"></p>
+        <div class="ed-bar"><span id="ed-bar"></span></div>
+      </div>
+    </div>
 
-    <form id="ed-form" class="ed-form">
-      <label for="ed-name">Name</label>
-      <input id="ed-name" type="text" maxlength="100" autocomplete="name" required>
+    <div class="ed-panel">
+      <form id="ed-form" class="ed-form">
+        <h3 id="ed-form-title" class="h4">Register for this event</h3>
+        <label for="ed-name">Name</label>
+        <input id="ed-name" type="text" maxlength="100" autocomplete="name" required>
 
-      <label for="ed-email">Email</label>
-      <input id="ed-email" type="email" maxlength="255" autocomplete="email" required>
+        <label for="ed-email">Email</label>
+        <input id="ed-email" type="email" maxlength="255" autocomplete="email" required>
 
-      <button id="ed-submit" type="submit" class="ed-btn">Register</button>
-      <p id="ed-error" class="ed-error" role="alert"></p>
-    </form>
+        <button id="ed-submit" type="submit" class="si-btn">Register</button>
+        <p id="ed-error" class="ed-error" role="alert"></p>
+      </form>
 
-    <div id="ed-result" class="ed-result" role="status" tabindex="-1" hidden>
-      <h3 id="ed-result-title"></h3>
-      <p id="ed-result-text"></p>
-      <p>Ticket code: <strong id="ed-result-code"></strong></p>
-      <a id="ed-result-link" class="ed-btn">View my ticket</a>
+      <div id="ed-result" class="ed-result" role="status" tabindex="-1" hidden>
+        <h3 id="ed-result-title"></h3>
+        <p id="ed-result-text"></p>
+        <p>Your ticket code <strong id="ed-result-code" class="ed-code"></strong></p>
+        <a id="ed-result-link" class="si-btn">View my ticket</a>
+      </div>
     </div>
   </div>
-
-  <p><a href="/events/">← All events</a></p>
 </div>
-
-<style>
-  .ed-event { max-width: 560px; }
-  .ed-event [hidden] { display: none; }
-  .ed-meta { color: #555; }
-  .ed-seats { font-weight: 600; color: #18794e; }
-  .ed-full { color: #b45309; }
-  .ed-form { display: grid; gap: .5rem; margin-top: 1.5rem; }
-  .ed-form input { padding: .6rem; border: 1px solid #999; border-radius: 8px; font: inherit; }
-  .ed-btn { display: inline-block; justify-self: start; margin-top: .5rem; padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
-  .ed-btn:disabled { opacity: .6; cursor: wait; }
-  .ed-error { margin: 0; color: #b91c1c; }
-  .ed-result { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #ddd; border-radius: 12px; }
-  .ed-result h3 { margin-top: 0; }
-</style>
 
 <script>
 (async function () {
@@ -71,15 +68,20 @@
   // 2. Show it
   const full = event.freeSeats === 0;
   const buttonText = full ? 'Join waitlist' : 'Register';
+  const start = new Date(event.start);
   const date = new Date(event.start).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
 
   $('title').textContent = event.title;
+  $('month').textContent = start.toLocaleString('en-GB', { month: 'short' });
+  $('day').textContent = start.getDate();
   $('meta').textContent = [date, event.location].filter(Boolean).join(' · ');
   $('description').textContent = event.description || '';
   $('seats').textContent = full
     ? 'This event is full, but you can join the waitlist.'
     : event.freeSeats + ' of ' + event.capacity + ' seats free';
   $('seats').classList.toggle('ed-full', full);
+  $('bar').style.width = (full ? 100 : 100 - 100 * event.freeSeats / event.capacity) + '%';
+  if (full) $('form-title').textContent = 'Join the waitlist';
   $('submit').textContent = buttonText;
   $('message').hidden = true;
   $('details').hidden = false;
@@ -116,7 +118,7 @@
       $('result-code').textContent = data.ticketCode;
       $('result-link').href = '/ticket/?code=' + encodeURIComponent(data.ticketCode);
       $('form').hidden = true;
-      $('seats').hidden = true;
+      $('seats-box').hidden = true;
       $('result').hidden = false;
       $('result').focus();
     } catch (err) {
